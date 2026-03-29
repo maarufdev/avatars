@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Avatar Viewer Pro</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background: #f0f0f2; font-family: 'Inter', sans-serif; color: #1a1a1a; overflow: hidden; }
+    #app { width: 100%; height: 100%; display: flex; flex-direction: column; }
+    header { flex-shrink: 0; height: 56px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 10; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+    .logo { font-size: 1rem; font-weight: 700; }
+    .logo span { font-weight: 400; color: #666; }
+    #canvas-wrap { flex: 1; position: relative; background: radial-gradient(circle at center, #ffffff 0%, #e8e8e8 100%); overflow: hidden; }
+    canvas { width: 100% !important; height: 100% !important; display: block; }
+    
+    /* Overlay UI */
+    #drop-zone { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(248, 248, 246, 0.9); z-index: 100; transition: all 0.3s; }
+    #drop-zone.hidden { display: none; }
+    .upload-card { background: #fff; padding: 40px; border-radius: 24px; border: 2px dashed #ccc; display: flex; flex-direction: column; align-items: center; gap: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+    .browse-btn { padding: 12px 32px; background: #000; color: #fff; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; transition: transform 0.2s; }
+    .browse-btn:hover { transform: translateY(-2px); }
+
+    /* Settings Panel */
+    #settings-panel { position: absolute; top: 20px; right: 20px; width: 280px; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); border: 1px solid rgba(0,0,0,0.1); border-radius: 16px; padding: 20px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); z-index: 50; display: none; }
+    #settings-panel.visible { display: block; }
+    .section-title { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #888; margin-bottom: 12px; letter-spacing: 0.05em; }
+    #json-output { width: 100%; height: 180px; background: #1e1e1e; color: #00ff9d; font-family: 'Monaco', 'Consolas', monospace; font-size: 0.7rem; padding: 12px; border-radius: 8px; border: none; margin-bottom: 12px; }
+    .copy-btn { width: 100%; padding: 10px; background: #eee; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.8rem; }
+    .copy-btn:hover { background: #ddd; }
+
+    footer { height: 70px; background: #fff; border-top: 1px solid #ddd; display: flex; align-items: center; padding: 0 20px; gap: 15px; }
+    #anim-list { flex: 1; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 5px; }
+    .anim-btn { padding: 8px 16px; background: #f0f0f0; border: 1px solid #ddd; border-radius: 8px; font-size: 0.75rem; white-space: nowrap; cursor: pointer; }
+    .anim-btn.active { background: #000; color: #fff; border-color: #000; }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div class="logo">Avatar<span>Perspective</span></div>
+    <div style="font-size: 0.8rem; color: #666;">Cam-Ready Frame v2.0</div>
+  </header>
+
+  <div id="canvas-wrap">
+    <div id="drop-zone">
+      <div class="upload-card">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <div style="font-weight:600">Upload Avatar</div>
+        <div style="font-size:0.8rem; color:#888">Drag & Drop GLB or GLTF</div>
+        <button class="browse-btn" onclick="document.getElementById('file-input').click()">Browse Files</button>
+        <input type="file" id="file-input" style="display:none" accept=".glb,.gltf">
+      </div>
+    </div>
+
+    <div id="settings-panel">
+      <div class="section-title">Camera Perspective JSON</div>
+      <textarea id="json-output" readonly></textarea>
+      <button class="copy-btn" id="copy-btn">Copy Perspective Data</button>
+      <div style="margin-top:15px">
+        <button class="copy-btn" onclick="controls.reset()">Reset to Auto-Frame</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div id="anim-list"></div>
+  </footer>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  const wrap = document.getElementById('canvas-wrap');
+  const jsonOutput = document.getElementById('json-output');
+  
+  // 1. Scene Setup
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf5f5f7);
+  
+  const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.01, 1000);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  wrap.appendChild(renderer.domElement);
+
+  // 2. Lighting
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1.5);
+  scene.add(hemiLight);
+  
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  dirLight.position.set(5, 10, 7.5);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+
+  // Ground for shadows
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(50, 50),
+    new THREE.ShadowMaterial({ opacity: 0.1 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // 3. Controls
+  window.controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+
+  // 4. State
+  let mixer, currentModel;
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+    if (mixer) mixer.update(delta);
+    controls.update();
+    renderer.render(scene, camera);
+    updateJSON();
+  }
+
+  // ── THE IMPROVED AUTO-ADAPT LOGIC ──
+  function fitCameraToModel(model) {
+    // Force reset model state
+    model.position.set(0,0,0);
+    model.scale.set(1,1,1);
+    model.rotation.set(0,0,0);
+    model.updateMatrixWorld(true);
+
+    // Get current size
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    // Step 1: Standardize Height (Scale model to be exactly 2m tall)
+    const targetHeight = 2.0;
+    const scaleFactor = targetHeight / (size.y || 1);
+    model.scale.setScalar(scaleFactor);
+    model.updateMatrixWorld(true);
+
+    // Step 2: Recalculate box after scale
+    const finalBox = new THREE.Box3().setFromObject(model);
+    const finalSize = finalBox.getSize(new THREE.Vector3());
+    const finalCenter = finalBox.getCenter(new THREE.Vector3());
+
+    // Step 3: Anchor model (Feet to Ground, Center XZ)
+    model.position.x = -finalCenter.x;
+    model.position.y = -finalBox.min.y;
+    model.position.z = -finalCenter.z;
+    model.updateMatrixWorld(true);
+
+    // Step 4: Frame the Camera
+    const fov = camera.fov * (Math.PI / 180);
+    const aspect = camera.aspect;
+
+    // Calculate distance needed to fit height
+    const distY = (finalSize.y / 2) / Math.tan(fov / 2);
+    // Calculate distance needed to fit width
+    const distX = (finalSize.x / 2) / (Math.tan(fov / 2) * aspect);
+    
+    // Choose the furthest distance + 20% margin
+    const distance = Math.max(distY, distX) * 1.5;
+
+    // Aims at the chest (mid-height)
+    const viewTargetY = finalSize.y / 2;
+    
+    camera.position.set(0, viewTargetY, distance);
+    controls.target.set(0, viewTargetY, 0);
+    
+    controls.saveState();
+    controls.update();
+  }
+
+  function loadModel(file) {
+    const url = typeof file === 'string' ? file : URL.createObjectURL(file);
+    const loader = new GLTFLoader();
+
+    document.getElementById('drop-zone').classList.add('hidden');
+    
+    loader.load(url, (gltf) => {
+      if (currentModel) scene.remove(currentModel);
+      
+      currentModel = gltf.scene;
+      currentModel.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      
+      scene.add(currentModel);
+      fitCameraToModel(currentModel);
+      document.getElementById('settings-panel').classList.add('visible');
+
+      // Setup animations
+      const animList = document.getElementById('anim-list');
+      animList.innerHTML = '';
+      if (gltf.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(currentModel);
+        gltf.animations.forEach((clip, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'anim-btn';
+          btn.innerText = clip.name || `Anim ${i}`;
+          btn.onclick = () => {
+            mixer.stopAllAction();
+            const action = mixer.clipAction(clip);
+            action.play();
+            document.querySelectorAll('.anim-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+          };
+          animList.appendChild(btn);
+          if (i === 0) btn.click();
+        });
+      }
+    });
+  }
+
+  function updateJSON() {
+    if (!currentModel) return;
+    const data = {
+      perspective: {
+        camera_pos: { 
+          x: +camera.position.x.toFixed(3), 
+          y: +camera.position.y.toFixed(3), 
+          z: +camera.position.z.toFixed(3) 
+        },
+        target_pos: { 
+          x: +controls.target.x.toFixed(3), 
+          y: +controls.target.y.toFixed(3), 
+          z: +controls.target.z.toFixed(3) 
+        },
+        fov: camera.fov,
+        zoom: +controls.getDistance().toFixed(2)
+      }
+    };
+    jsonOutput.value = JSON.stringify(data, null, 2);
+  }
+
+  // Event Listeners
+  document.getElementById('file-input').onchange = (e) => loadModel(e.target.files[0]);
+  document.getElementById('copy-btn').onclick = () => {
+    jsonOutput.select();
+    document.execCommand('copy');
+    const btn = document.getElementById('copy-btn');
+    btn.innerText = 'Copied to Clipboard!';
+    setTimeout(() => btn.innerText = 'Copy Perspective Data', 2000);
+  };
+
+  window.addEventListener('resize', () => {
+    camera.aspect = wrap.clientWidth / wrap.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  });
+
+  animate();
+</script>
+</body>
+</html>

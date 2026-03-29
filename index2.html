@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Avatar Viewer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #f8f8f6;
+      font-family: 'Inter', sans-serif;
+      color: #1a1a1a;
+      overflow: hidden;
+    }
+
+    #app {
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      flex-shrink: 0;
+      height: 52px;
+      background: #ffffff;
+      border-bottom: 1px solid #e8e8e4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 10;
+    }
+    .logo {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #1a1a1a;
+      letter-spacing: -0.01em;
+    }
+    .logo em { color: #888; font-style: normal; font-weight: 400; }
+    .tip {
+      font-size: 0.7rem;
+      color: #aaa;
+      letter-spacing: 0.04em;
+    }
+
+    /* ── Canvas area ── */
+    #canvas-wrap {
+      flex: 1;
+      position: relative;
+      background: #f8f8f6;
+      overflow: hidden;
+    }
+
+    /* Three.js canvas fills the wrap */
+    #canvas-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #f8f8f6;
+      z-index: 5;
+    }
+    #drop-zone.drag-over { background: #f0f0ec; }
+    #drop-zone.hidden { display: none; }
+
+    .upload-box {
+      width: 160px;
+      height: 160px;
+      border: 1.5px dashed #ccc;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #bbb;
+    }
+    .upload-box svg { opacity: 0.6; }
+
+    .drop-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #1a1a1a;
+    }
+    .drop-sub {
+      font-size: 0.75rem;
+      color: #999;
+      text-align: center;
+      line-height: 1.7;
+    }
+    .browse-btn {
+      padding: 9px 24px;
+      background: #1a1a1a;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .browse-btn:hover { background: #333; }
+
+    /* ── Loading ── */
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #f8f8f6;
+      z-index: 6;
+    }
+    #loading.hidden { display: none; }
+
+    .spinner {
+      width: 28px; height: 28px;
+      border: 2px solid #e0e0e0;
+      border-top-color: #1a1a1a;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-label {
+      font-size: 0.78rem;
+      color: #999;
+    }
+
+    /* ── Hint ── */
+    #hint {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.68rem;
+      color: #bbb;
+      letter-spacing: 0.05em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.5s;
+      white-space: nowrap;
+      z-index: 4;
+    }
+    #hint.show { opacity: 1; }
+
+    /* ── Footer ── */
+    footer {
+      flex-shrink: 0;
+      height: 60px;
+      background: #ffffff;
+      border-top: 1px solid #e8e8e4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .ctrl-btn {
+      padding: 7px 20px;
+      background: #f4f4f2;
+      color: #555;
+      border: 1px solid #e0e0dc;
+      border-radius: 7px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .ctrl-btn:hover:not(:disabled) {
+      background: #ebebea;
+      color: #1a1a1a;
+    }
+    .ctrl-btn.active {
+      background: #1a1a1a;
+      color: #fff;
+      border-color: #1a1a1a;
+    }
+    .ctrl-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .sep {
+      width: 1px; height: 22px;
+      background: #e0e0dc;
+    }
+
+    /* ── Settings Panel ── */
+    #settings-panel {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 260px;
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid #e8e8e4;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      backdrop-filter: blur(8px);
+      max-height: calc(100% - 40px);
+      overflow-y: auto;
+    }
+    #settings-panel.hidden { display: none; }
+    .panel-header {
+      font-weight: 600;
+      font-size: 0.9rem;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 8px;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .control-group label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-row .sq-btn { flex: 1; aspect-ratio: auto; height: 36px; }
+    .d-pad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 4px;
+      width: 120px;
+      margin: 0 auto;
+    }
+    .sq-btn {
+      border: 1px solid #ddd;
+      background: #fcfcfc;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      color: #333;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.1s;
+      user-select: none;
+    }
+    .sq-btn:hover { background: #eee; }
+    .sq-btn:active { background: #ddd; }
+    
+    #settings-output {
+      width: 100%;
+      height: 110px;
+      resize: none;
+      font-family: monospace;
+      font-size: 0.7rem;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: #f9f9f9;
+      color: #333;
+    }
+    .action-btn {
+      padding: 8px;
+      background: #1a1a1a;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.75rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .action-btn:hover { background: #333; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="logo">Avatar <em>Viewer</em></div>
+    <div class="tip">Drag to rotate &nbsp;·&nbsp; Scroll to zoom</div>
+  </header>
+
+  <div id="canvas-wrap">
+
+    <div id="drop-zone">
+      <div class="upload-box">
+        <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="#aaa" stroke-width="1.4">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M12 16V8m0 0-3 3m3-3 3 3M4.5 19.5h15a1.5 1.5 0 0 0 0-3H18a6 6 0 1 0-11.95-.75A3 3 0 0 0 4.5 19.5z"/>
+        </svg>
+        <span style="font-size:0.7rem;color:#ccc;">GLB / GLTF</span>
+      </div>
+      <div class="drop-title">Drop your avatar here</div>
+      <div class="drop-sub">or click below to browse</div>
+      <button class="browse-btn" id="browse-btn">Choose file</button>
+      <input id="file-input" type="file" accept=".glb,.gltf" style="display:none" />
+    </div>
+
+    <div id="loading" class="hidden">
+      <div class="spinner"></div>
+      <div id="loading-label">Loading…</div>
+    </div>
+
+    <div id="hint">Drag to rotate &nbsp;·&nbsp; Scroll to zoom &nbsp;·&nbsp; Reset to restore view</div>
+
+    <!-- ── Settings Panel ── -->
+    <div id="settings-panel" class="hidden">
+      <div class="panel-header">Camera Settings</div>
+      
+      <div class="control-group">
+        <label>Zoom</label>
+        <div class="btn-row">
+          <button class="sq-btn" id="s-zoom-out">Out (−)</button>
+          <button class="sq-btn" id="s-zoom-in">In (+)</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>Pan</label>
+        <div class="d-pad">
+          <div></div><button class="sq-btn" id="s-pan-u">▲</button><div></div>
+          <button class="sq-btn" id="s-pan-l">◀</button><div></div><button class="sq-btn" id="s-pan-r">▶</button>
+          <div></div><button class="sq-btn" id="s-pan-d">▼</button><div></div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>Tilt / Orbit</label>
+        <div class="d-pad">
+          <div></div><button class="sq-btn" id="s-orb-u">▲</button><div></div>
+          <button class="sq-btn" id="s-orb-l">◀</button><div></div><button class="sq-btn" id="s-orb-r">▶</button>
+          <div></div><button class="sq-btn" id="s-orb-d">▼</button><div></div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>Output Data</label>
+        <textarea id="settings-output" readonly></textarea>
+        <button class="action-btn" id="btn-copy-settings">Copy Settings</button>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    <button class="ctrl-btn active" id="btn-idle" disabled>Idle</button>
+    <button class="ctrl-btn" id="btn-talk" disabled>Talk</button>
+    <div class="sep"></div>
+    <button class="ctrl-btn" id="btn-reset" disabled>↺ Reset view</button>
+  </footer>
+
+</div>
+
+<script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader }    from 'three/addons/loaders/GLTFLoader.js';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+  const wrap = document.getElementById('canvas-wrap');
+
+  // ── Renderer ─────────────────────────────────────────────────────
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace  = THREE.SRGBColorSpace;
+  renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  wrap.appendChild(renderer.domElement);
+
+  // ── Scene — background set here fixes black screen ───────────────
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf8f8f6);
+
+  // ── Camera ────────────────────────────────────────────────────────
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 200);
+  camera.position.set(0, 1, 5);
+
+  // ── OrbitControls — disabled until model is loaded ────────────────
+  const controls         = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.enablePan     = true;
+  controls.enabled       = true;
+
+  // ── Lights ────────────────────────────────────────────────────────
+  scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+
+  const key = new THREE.DirectionalLight(0xffffff, 1.5);
+  key.position.set(2, 4, 5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight(0xddeeff, 0.6);
+  fill.position.set(-4, 3, 2);
+  scene.add(fill);
+
+  const rim = new THREE.DirectionalLight(0xffffff, 0.4);
+  rim.position.set(0, 3, -6);
+  scene.add(rim);
+
+  // ── Floor shadow ──────────────────────────────────────────────────
+  const shadowFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.ShadowMaterial({ opacity: 0.12 })
+  );
+  shadowFloor.rotation.x = -Math.PI / 2;
+  shadowFloor.receiveShadow = true;
+  scene.add(shadowFloor);
+
+  // ── Resize ────────────────────────────────────────────────────────
+  function resize() {
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(wrap);
+  resize();
+
+  // ── Render loop ───────────────────────────────────────────────────
+  const clock = new THREE.Clock();
+  let mixer = null;
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    mixer?.update(clock.getDelta());
+    if (controls.enabled) controls.update();
+    renderer.render(scene, camera);
+  })();
+
+  // ── Model state ───────────────────────────────────────────────────
+  let currentModel = null;
+  let anims = {};
+  let activeAction = null;
+
+  function loadModel(url) {
+    if (currentModel) {
+      scene.remove(currentModel);
+      currentModel = null;
+      mixer = null;
+      anims = {};
+      activeAction = null;
+    }
+
+    controls.enabled = false;
+    setButtons(true);
+
+    document.getElementById('drop-zone').classList.add('hidden');
+    document.getElementById('loading').classList.remove('hidden');
+    document.getElementById('loading-label').textContent = 'Loading…';
+
+    new GLTFLoader().load(url, onLoaded, onProgress, onError);
+  }
+
+  function onLoaded(gltf) {
+    const model = gltf.scene;
+    model.traverse(n => {
+      if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; }
+    });
+    scene.add(model);
+    currentModel = model;
+
+    // 1. Raw bounding box to calculate initial scale
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+
+    // 2. Scale to 1.75 units tall FIRST
+    const targetHeight = 1.75;
+    const scale = targetHeight / (size.y || 1);
+    model.scale.setScalar(scale);
+    model.updateMatrixWorld(true);
+
+    // 3. Re-measure AFTER scaling to find the new bounds
+    const boxScaled = new THREE.Box3().setFromObject(model);
+    const centerScaled = boxScaled.getCenter(new THREE.Vector3());
+
+    // 4. Center X/Z and put feet exactly on Y=0
+    model.position.x += (0 - centerScaled.x);
+    model.position.y += (0 - boxScaled.min.y);
+    model.position.z += (0 - centerScaled.z);
+    model.updateMatrixWorld(true);
+
+    // 5. Final bounding box to set up camera framing accurately
+    const finalBox = new THREE.Box3().setFromObject(model);
+    const finalSize = finalBox.getSize(new THREE.Vector3());
+    const finalCenter = finalBox.getCenter(new THREE.Vector3());
+
+    // 6. Camera aim = true vertical center so head & feet are equidistant
+    const centerY = finalCenter.y; // Will naturally be ~0.875
+
+    // 7. FOV-aware distance: fit full body height + width, 30% padding margin
+    const fovY = THREE.MathUtils.degToRad(camera.fov);
+    const asp  = wrap.clientWidth / wrap.clientHeight;
+    const fovX = 2 * Math.atan(Math.tan(fovY / 2) * asp);
+    const dH   = (finalSize.y / 2) / Math.tan(fovY / 2);
+    const dW   = (finalSize.x / 2) / Math.tan(fovX / 2);
+    const dist = Math.max(dH, dW) * 1.3;
+
+    // 8. Camera: in front, aimed at true center — no tilt, no offset
+    camera.position.set(0, centerY, dist);
+
+    // 9. Controls: set target → enable → first update → save state
+    controls.target.set(0, centerY, 0);
+    controls.minDistance = finalSize.y * 0.3; // Allow closer zoom (0.3 instead of 0.6)
+    controls.maxDistance = finalSize.y * 6;
+    controls.minPolarAngle = 0.05;
+    controls.maxPolarAngle = Math.PI * 0.9;
+    controls.enabled = true;
+    controls.update();
+    controls.saveState();
+
+    // 10. Animations
+    mixer = new THREE.AnimationMixer(model);
+    gltf.animations.forEach(clip => {
+      const n = clip.name.toLowerCase();
+      if      (n.includes('idle'))                             anims.idle = mixer.clipAction(clip);
+      else if (n.includes('talk') || n.includes('speak'))  anims.talk = mixer.clipAction(clip);
+    });
+    if (!anims.idle && gltf.animations[0]) anims.idle = mixer.clipAction(gltf.animations[0]);
+    if (!anims.talk && gltf.animations[1]) anims.talk = mixer.clipAction(gltf.animations[1]);
+    if (anims.idle) { anims.idle.play(); activeAction = anims.idle; }
+
+    // 11. Show UI
+    document.getElementById('loading').classList.add('hidden');
+    document.getElementById('btn-idle').classList.add('active');
+    document.getElementById('btn-talk').classList.remove('active');
+    document.getElementById('settings-panel').classList.remove('hidden');
+    updateSettingsData();
+    setButtons(false);
+    if (!anims.talk) document.getElementById('btn-talk').disabled = true;
+
+    const hint = document.getElementById('hint');
+    hint.classList.add('show');
+    setTimeout(() => hint.classList.remove('show'), 3500);
+  }
+
+  function onProgress(xhr) {
+    if (xhr.lengthComputable) {
+      const pct = Math.round(xhr.loaded / xhr.total * 100);
+      document.getElementById('loading-label').textContent = `Loading ${pct}%`;
+    }
+  }
+
+  function onError(err) {
+    console.error(err);
+    document.getElementById('loading-label').textContent = 'Failed to load model.';
+  }
+
+  // ── Animations ────────────────────────────────────────────────────
+  function fadeTo(name) {
+    const next = anims[name];
+    if (!next || next === activeAction) return;
+    next.reset().fadeIn(0.4).play();
+    activeAction?.fadeOut(0.4);
+    activeAction = next;
+    document.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(`btn-${name}`).classList.add('active');
+  }
+
+  document.getElementById('btn-idle').addEventListener('click', () => fadeTo('idle'));
+  document.getElementById('btn-talk').addEventListener('click', () => fadeTo('talk'));
+  document.getElementById('btn-reset').addEventListener('click', () => controls.reset());
+
+  function setButtons(disabled) {
+    ['btn-idle','btn-talk','btn-reset'].forEach(id =>
+      document.getElementById(id).disabled = disabled
+    );
+  }
+
+  // ── Settings Panel & Manual Controls ──────────────────────────────
+  const settingsOutput = document.getElementById('settings-output');
+
+  function updateSettingsData() {
+    if (!currentModel) return;
+    const data = {
+      camera_position: {
+        x: parseFloat(camera.position.x.toFixed(3)),
+        y: parseFloat(camera.position.y.toFixed(3)),
+        z: parseFloat(camera.position.z.toFixed(3))
+      },
+      target_focus: {
+        x: parseFloat(controls.target.x.toFixed(3)),
+        y: parseFloat(controls.target.y.toFixed(3)),
+        z: parseFloat(controls.target.z.toFixed(3))
+      }
+    };
+    settingsOutput.value = JSON.stringify(data, null, 2);
+  }
+  controls.addEventListener('change', updateSettingsData);
+
+  document.getElementById('btn-copy-settings').addEventListener('click', () => {
+    settingsOutput.select();
+    document.execCommand('copy');
+    const btn = document.getElementById('btn-copy-settings');
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy Settings', 2000);
+    window.getSelection().removeAllRanges();
+  });
+
+  const PAN_STEP = 0.2;
+  const ZOOM_STEP = 0.15;
+  const ORBIT_STEP = 0.15;
+
+  function moveCamera(action, dir) {
+    if (!currentModel) return;
+    
+    const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+    const right = new THREE.Vector3().crossVectors(camera.up, offset).normalize();
+    const up = camera.up.clone().normalize();
+
+    if (action === 'zoom') {
+      const factor = dir > 0 ? (1 - ZOOM_STEP) : (1 + ZOOM_STEP);
+      offset.multiplyScalar(factor);
+      camera.position.copy(controls.target).add(offset);
+    } 
+    else if (action === 'pan') {
+      const move = new THREE.Vector3();
+      if (dir === 'u') move.addScaledVector(up, PAN_STEP);
+      if (dir === 'd') move.addScaledVector(up, -PAN_STEP);
+      if (dir === 'l') move.addScaledVector(right, -PAN_STEP);
+      if (dir === 'r') move.addScaledVector(right, PAN_STEP);
+      camera.position.add(move);
+      controls.target.add(move);
+    }
+    else if (action === 'orbit') {
+      if (dir === 'l') offset.applyAxisAngle(up, -ORBIT_STEP);
+      if (dir === 'r') offset.applyAxisAngle(up, ORBIT_STEP);
+      if (dir === 'u') offset.applyAxisAngle(right, -ORBIT_STEP);
+      if (dir === 'd') offset.applyAxisAngle(right, ORBIT_STEP);
+      camera.position.copy(controls.target).add(offset);
+    }
+    
+    controls.update();
+    updateSettingsData();
+  }
+
+  document.getElementById('s-zoom-in').onclick = () => moveCamera('zoom', 1);
+  document.getElementById('s-zoom-out').onclick = () => moveCamera('zoom', -1);
+  
+  ['u','d','l','r'].forEach(d => {
+    document.getElementById(`s-pan-${d}`).onclick = () => moveCamera('pan', d);
+    document.getElementById(`s-orb-${d}`).onclick = () => moveCamera('orbit', d);
+  });
+
+  // ── File input ────────────────────────────────────────────────────
+  const fileInput = document.getElementById('file-input');
+  document.getElementById('browse-btn').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (f) loadModel(URL.createObjectURL(f));
+  });
+
+  // ── Drag & drop ───────────────────────────────────────────────────
+  const dropZone = document.getElementById('drop-zone');
+  wrap.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.remove('hidden');
+    dropZone.classList.add('drag-over');
+  });
+  wrap.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  wrap.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f && /\.(glb|gltf)$/i.test(f.name)) loadModel(URL.createObjectURL(f));
+  });
+
+</script>
+</body>
+</html>
