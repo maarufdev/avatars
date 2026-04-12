@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AnimMerge — 3D Animation Combiner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0e12;
+    --bg2: #13151c;
+    --bg3: #1a1d26;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.15);
+    --accent: #7c6fff;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --text: #e8e8f0;
+    --muted: #6b6f85;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .logo-icon svg { width: 18px; height: 18px; fill: white; }
+
+  .logo-text {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent2); }
+
+  header .tagline {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    margin-left: auto;
+  }
+
+  /* Layout */
+  .layout {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    height: calc(100vh - 57px);
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-section {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--muted);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  /* Drop zones */
+  .drop-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: 10px;
+    padding: 20px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--bg3);
+    position: relative;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(124,111,255,0.06);
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+  }
+
+  .drop-zone .dz-icon {
+    width: 36px; height: 36px;
+    margin: 0 auto 8px;
+    background: var(--bg2);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .drop-zone .dz-icon svg { width: 18px; height: 18px; }
+
+  .drop-zone p {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  .drop-zone p strong {
+    color: var(--text);
+    font-weight: 600;
+    display: block;
+    margin-bottom: 2px;
+    font-size: 13px;
+  }
+
+  .drop-zone .dz-ext {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent2);
+    margin-top: 6px;
+    display: block;
+  }
+
+  /* Base file loaded */
+  .base-file-info {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+
+  .base-file-info.visible { display: flex; }
+
+  .file-icon {
+    width: 36px; height: 36px; min-width: 36px;
+    background: rgba(124,111,255,0.15);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .file-icon svg { width: 16px; height: 16px; fill: var(--accent2); }
+
+  .file-meta { flex: 1; overflow: hidden; }
+  .file-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-size { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+  .btn-icon {
+    width: 28px; height: 28px;
+    background: none;
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+
+  .btn-icon:hover { color: var(--red); border-color: var(--red); }
+  .btn-icon svg { width: 12px; height: 12px; }
+
+  /* Animations list */
+  .anim-list-wrap {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .anim-list-header {
+    padding: 14px 16px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .badge {
+    font-size: 10px;
+    font-family: var(--mono);
+    background: rgba(124,111,255,0.15);
+    color: var(--accent2);
+    padding: 2px 7px;
+    border-radius: 99px;
+  }
+
+  .anim-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .anim-list::-webkit-scrollbar { width: 4px; }
+  .anim-list::-webkit-scrollbar-track { background: transparent; }
+  .anim-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  .anim-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .anim-item:hover { border-color: var(--border2); }
+  .anim-item.active { border-color: var(--accent); background: rgba(124,111,255,0.08); }
+
+  .anim-dot {
+    width: 8px; height: 8px; min-width: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .anim-item.active .anim-dot { background: var(--accent); }
+
+  .anim-item-name {
+    flex: 1;
+    font-size: 12px;
+    font-family: var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+
+  .anim-item-info {
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .anim-play-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    transition: color 0.15s;
+    flex-shrink: 0;
+  }
+  .anim-play-btn svg { width: 14px; height: 14px; }
+  .anim-item.active .anim-play-btn { color: var(--accent); }
+  .anim-play-btn:hover { color: var(--text); }
+
+  .anim-del-btn {
+    background: none;
+    border: none;
+    color: transparent;
+    cursor: pointer;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    transition: color 0.15s;
+    flex-shrink: 0;
+  }
+  .anim-del-btn svg { width: 11px; height: 11px; }
+  .anim-item:hover .anim-del-btn { color: var(--muted); }
+  .anim-del-btn:hover { color: var(--red) !important; }
+
+  .anim-empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--mono);
+    line-height: 1.8;
+  }
+
+  /* Add animation button */
+  .add-anim-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: calc(100% - 32px);
+    margin: 10px 16px;
+    padding: 9px;
+    background: rgba(124,111,255,0.08);
+    border: 1.5px dashed rgba(124,111,255,0.3);
+    border-radius: 8px;
+    color: var(--accent2);
+    font-size: 12px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .add-anim-btn:hover { background: rgba(124,111,255,0.14); border-color: var(--accent); }
+  .add-anim-btn input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .add-anim-btn svg { width: 13px; height: 13px; }
+
+  /* Viewport */
+  .viewport-area {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .viewport-toolbar {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .toolbar-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+    margin: 0 4px;
+  }
+
+  .tb-btn {
+    height: 30px;
+    padding: 0 12px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tb-btn svg { width: 13px; height: 13px; }
+  .tb-btn:hover { color: var(--text); border-color: var(--border2); }
+  .tb-btn.active { background: rgba(124,111,255,0.15); border-color: var(--accent); color: var(--accent2); }
+
+  .tb-label {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+
+  .toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+  .export-btn {
+    height: 30px;
+    padding: 0 14px;
+    background: var(--accent);
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-size: 12px;
+    font-family: var(--mono);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .export-btn svg { width: 13px; height: 13px; }
+  .export-btn:hover { background: var(--accent2); }
+  .export-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Canvas area */
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #three-canvas {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+  }
+
+  .canvas-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--muted);
+  }
+
+  .canvas-placeholder svg { width: 48px; height: 48px; opacity: 0.3; }
+  .canvas-placeholder p { font-size: 13px; font-family: var(--mono); }
+  .canvas-placeholder .hint { font-size: 11px; opacity: 0.6; }
+
+  /* Playback bar */
+  .playback-bar {
+    border-top: 1px solid var(--border);
+    background: var(--bg2);
+    padding: 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .playback-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .play-pause-btn {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: none;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .play-pause-btn svg { width: 14px; height: 14px; }
+  .play-pause-btn:hover { background: var(--accent2); }
+  .play-pause-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .stop-btn {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+  .stop-btn svg { width: 10px; height: 10px; }
+  .stop-btn:hover { border-color: var(--border2); color: var(--text); }
+
+  .timeline {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .timeline input[type="range"] {
+    flex: 1;
+    height: 4px;
+    -webkit-appearance: none;
+    background: var(--bg3);
+    border-radius: 2px;
+    cursor: pointer;
+    outline: none;
+    border: none;
+  }
+  .timeline input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; }
+  .timeline input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-top: -5px;
+    cursor: pointer;
+    border: 2px solid var(--bg2);
+  }
+
+  .time-display {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--muted);
+    min-width: 80px;
+    text-align: right;
+  }
+
+  .speed-select {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 6px;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .playback-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+
+  .now-playing {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+  .now-playing span { color: var(--accent2); }
+
+  /* Status bar */
+  .status-bar {
+    border-top: 1px solid var(--border);
+    background: var(--bg2);
+    padding: 5px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .status-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .status-dot.ok { background: var(--green); }
+  .status-dot.warn { background: var(--amber); }
+
+  /* Notification toast */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--text);
+    z-index: 9999;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 300px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: rgba(52,211,153,0.4); }
+  .toast.error { border-color: rgba(248,113,113,0.4); }
+  .toast-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .toast.success .toast-dot { background: var(--green); }
+  .toast.error .toast-dot { background: var(--red); }
+  .toast.info .toast-dot { background: var(--accent); }
+
+  /* Loading overlay */
+  .loading-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(13,14,18,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    z-index: 100;
+  }
+  .loading-overlay.show { display: flex; }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 12px; font-family: var(--mono); color: var(--muted); }
+
+  /* Grid bg on canvas area */
+  #canvas-wrap::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+  }
+
+  /* Scrollbar */
+  * { scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+    </div>
+    <span class="logo-text">Anim<span>Merge</span></span>
+  </div>
+  <span class="tagline">GLB / FBX Animation Combiner</span>
+</header>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <div class="sidebar">
+
+    <!-- Base character upload -->
+    <div class="sidebar-section">
+      <div class="section-label">Base Character</div>
+
+      <div class="drop-zone" id="base-drop" ondragover="handleDragOver(event,'base-drop')" ondragleave="handleDragLeave(event,'base-drop')" ondrop="handleDrop(event,'base')">
+        <input type="file" accept=".glb,.fbx" id="base-input" onchange="handleBaseFile(event)">
+        <div class="dz-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#7c6fff" stroke-width="1.5"><path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M16 3l-4 4-4-4"/></svg>
+        </div>
+        <p><strong>Drop character file here</strong>Click to browse</p>
+        <span class="dz-ext">.glb / .fbx</span>
+      </div>
+
+      <div class="base-file-info" id="base-file-info">
+        <div class="file-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg>
+        </div>
+        <div class="file-meta">
+          <div class="file-name" id="base-file-name">character.glb</div>
+          <div class="file-size" id="base-file-size">0 KB</div>
+        </div>
+        <button class="btn-icon" onclick="removeBase()" title="Remove">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Animations list -->
+    <div class="anim-list-header">
+      <span class="section-label" style="margin-bottom:0">Animations</span>
+      <span class="badge" id="anim-count">0</span>
+    </div>
+
+    <div class="anim-list-wrap">
+      <div class="anim-list" id="anim-list">
+        <div class="anim-empty" id="anim-empty">
+          No animations yet.<br>Add .glb files below.
+        </div>
+      </div>
+
+      <button class="add-anim-btn" id="add-anim-btn">
+        <input type="file" accept=".glb" multiple id="anim-input" onchange="handleAnimFiles(event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        Add animation files
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Viewport -->
+  <div class="viewport-area">
+    <div class="viewport-toolbar">
+      <div class="toolbar-group">
+        <span class="tb-label">View:</span>
+        <button class="tb-btn active" id="btn-solid" onclick="setShading('solid')">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>
+          Solid
+        </button>
+        <button class="tb-btn" id="btn-wire" onclick="setShading('wireframe')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M4 12a8 8 0 0116 0M8 8a8 8 0 010 8M16 8a8 8 0 000 8"/></svg>
+          Wireframe
+        </button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button class="tb-btn" onclick="resetCamera()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12a9 9 0 1018 0 9 9 0 00-18 0M3 12h2m14 0h2M12 3v2m0 14v2"/></svg>
+          Reset View
+        </button>
+      </div>
+      <div class="toolbar-right">
+        <button class="export-btn" id="export-btn" disabled onclick="exportGLB()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          Export GLB
+        </button>
+      </div>
+    </div>
+
+    <div id="canvas-wrap">
+      <canvas id="three-canvas"></canvas>
+      <div class="canvas-placeholder" id="canvas-placeholder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
+        <p>Upload a base character to get started</p>
+        <p class="hint">Supports .glb and .fbx files</p>
+      </div>
+      <div class="loading-overlay" id="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loading-text">Loading model...</div>
+      </div>
+    </div>
+
+    <!-- Playback bar -->
+    <div class="playback-bar">
+      <div class="playback-controls">
+        <button class="play-pause-btn" id="play-pause-btn" disabled onclick="togglePlayback()">
+          <svg id="play-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
+          <svg id="pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+        </button>
+        <button class="stop-btn" onclick="stopPlayback()">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>
+        </button>
+        <div class="timeline">
+          <input type="range" id="timeline-slider" min="0" max="100" value="0" step="0.1" oninput="seekTo(this.value)">
+          <span class="time-display" id="time-display">0.00 / 0.00s</span>
+        </div>
+        <select class="speed-select" id="speed-select" onchange="setSpeed(this.value)">
+          <option value="0.25">0.25x</option>
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2x</option>
+        </select>
+      </div>
+      <div class="playback-info">
+        <span class="now-playing">Playing: <span id="now-playing-name">—</span></span>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-item">
+        <div class="status-dot" id="status-base-dot"></div>
+        <span id="status-base">No character loaded</span>
+      </div>
+      <div class="status-item">
+        <div class="status-dot" id="status-anim-dot"></div>
+        <span id="status-anim">No animations</span>
+      </div>
+      <div class="status-item" id="status-bones-item" style="display:none">
+        <div class="status-dot ok"></div>
+        <span id="status-bones">0 bones</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <div class="toast-dot"></div>
+  <span id="toast-msg"></span>
+</div>
+
+<!-- THREE.js + GLTFLoader + FBXLoader -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/loaders/FBXLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.7.4/umd/index.js"></script>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let scene, camera, renderer, controls, clock;
+let currentModel = null;
+let mixer = null;
+let currentAction = null;
+let isPlaying = false;
+let animations = []; // {name, file, clip, duration}
+let baseLoaded = false;
+let wireframeMode = false;
+let animFrameId = null;
+
+// ─── Init Three.js ───────────────────────────────────────────────────────────
+function initThree() {
+  const wrap = document.getElementById('canvas-wrap');
+  const canvas = document.getElementById('three-canvas');
+
+  scene = new THREE.Scene();
+  scene.background = null;
+
+  camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.01, 1000);
+  camera.position.set(0, 1.5, 3);
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.target.set(0, 1, 0);
+  controls.update();
+
+  // Lighting
+  const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+  scene.add(ambient);
+
+  const key = new THREE.DirectionalLight(0xffffff, 1.2);
+  key.position.set(3, 5, 3);
+  key.castShadow = true;
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight(0x8888ff, 0.4);
+  fill.position.set(-3, 2, -2);
+  scene.add(fill);
+
+  // Ground grid
+  const grid = new THREE.GridHelper(10, 20, 0x222233, 0x222233);
+  scene.add(grid);
+
+  clock = new THREE.Clock();
+
+  window.addEventListener('resize', onResize);
+  animate();
+}
+
+function animate() {
+  animFrameId = requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+  if (mixer && isPlaying) {
+    mixer.update(delta);
+    updateTimeDisplay();
+  }
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  const wrap = document.getElementById('canvas-wrap');
+  camera.aspect = wrap.clientWidth / wrap.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+}
+
+// ─── Base character ───────────────────────────────────────────────────────────
+function handleBaseFile(e) { loadBaseFile(e.target.files[0]); }
+
+function loadBaseFile(file) {
+  if (!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!['glb','fbx'].includes(ext)) { showToast('Only .glb and .fbx files supported', 'error'); return; }
+
+  showLoading('Loading character...');
+  const url = URL.createObjectURL(file);
+
+  if (ext === 'glb') {
+    new THREE.GLTFLoader().load(url, gltf => {
+      loadModel(gltf.scene, gltf.animations, file);
+      URL.revokeObjectURL(url);
+    }, undefined, err => { hideLoading(); showToast('Failed to load GLB: '+err.message,'error'); });
+  } else {
+    new THREE.FBXLoader().load(url, fbx => {
+      loadModel(fbx, fbx.animations || [], file);
+      URL.revokeObjectURL(url);
+    }, undefined, err => { hideLoading(); showToast('Failed to load FBX: '+err.message,'error'); });
+  }
+}
+
+function loadModel(model, existingAnims, file) {
+  if (currentModel) scene.remove(currentModel);
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+
+  currentModel = model;
+  currentModel.traverse(c => {
+    if (c.isMesh) {
+      c.castShadow = true;
+      c.receiveShadow = true;
+    }
+  });
+
+  // Normalize scale & center
+  const box = new THREE.Box3().setFromObject(currentModel);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  if (maxDim > 0) currentModel.scale.setScalar(2 / maxDim);
+
+  const center = box.getCenter(new THREE.Vector3());
+  currentModel.position.sub(center.multiplyScalar(2 / maxDim));
+  currentModel.position.y = 0;
+
+  scene.add(currentModel);
+  mixer = new THREE.AnimationMixer(currentModel);
+
+  // If base model has embedded anims, we can load them too optionally
+  baseLoaded = true;
+
+  // UI
+  document.getElementById('base-drop').style.display = 'none';
+  const info = document.getElementById('base-file-info');
+  info.classList.add('visible');
+  document.getElementById('base-file-name').textContent = file.name;
+  document.getElementById('base-file-size').textContent = formatSize(file.size);
+  document.getElementById('canvas-placeholder').style.display = 'none';
+
+  const bones = countBones(currentModel);
+  document.getElementById('status-base-dot').className = 'status-dot ok';
+  document.getElementById('status-base').textContent = file.name.substring(0,20)+(file.name.length>20?'...':'');
+  document.getElementById('status-bones-item').style.display = 'flex';
+  document.getElementById('status-bones').textContent = bones + ' bones';
+
+  hideLoading();
+  showToast('Character loaded: ' + file.name, 'success');
+  updateExportBtn();
+}
+
+function removeBase() {
+  if (currentModel) scene.remove(currentModel);
+  currentModel = null;
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+  baseLoaded = false;
+  isPlaying = false;
+  currentAction = null;
+
+  document.getElementById('base-drop').style.display = 'block';
+  document.getElementById('base-file-info').classList.remove('visible');
+  document.getElementById('canvas-placeholder').style.display = 'flex';
+  document.getElementById('status-base-dot').className = 'status-dot';
+  document.getElementById('status-base').textContent = 'No character loaded';
+  document.getElementById('status-bones-item').style.display = 'none';
+  document.getElementById('play-pause-btn').disabled = true;
+  setNowPlaying(null);
+  updateExportBtn();
+}
+
+function countBones(model) {
+  let count = 0;
+  model.traverse(c => { if (c.isBone) count++; });
+  return count;
+}
+
+// ─── Animations ───────────────────────────────────────────────────────────────
+function handleAnimFiles(e) {
+  const files = Array.from(e.target.files);
+  files.forEach(f => loadAnimFile(f));
+  e.target.value = '';
+}
+
+function loadAnimFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext !== 'glb') { showToast('Animation files must be .glb', 'error'); return; }
+
+  showLoading('Loading animation...');
+  const url = URL.createObjectURL(file);
+
+  new THREE.GLTFLoader().load(url, gltf => {
+    URL.revokeObjectURL(url);
+    if (!gltf.animations || gltf.animations.length === 0) {
+      hideLoading();
+      showToast('No animations found in: ' + file.name, 'error');
+      return;
+    }
+    gltf.animations.forEach((clip, i) => {
+      const anim = {
+        id: Date.now() + '_' + i,
+        name: clip.name || file.name.replace(/\.glb$/i,'') + (gltf.animations.length > 1 ? `_${i}` : ''),
+        file: file.name,
+        clip: clip,
+        duration: clip.duration
+      };
+      animations.push(anim);
+      addAnimToList(anim);
+    });
+    updateAnimCount();
+    updateStatusAnim();
+    updateExportBtn();
+    hideLoading();
+    showToast(`Loaded ${gltf.animations.length} animation(s) from ${file.name}`, 'success');
+  }, undefined, err => {
+    hideLoading();
+    showToast('Failed to load animation: ' + err.message, 'error');
+    URL.revokeObjectURL(url);
+  });
+}
+
+function addAnimToList(anim) {
+  const empty = document.getElementById('anim-empty');
+  if (empty) empty.style.display = 'none';
+
+  const list = document.getElementById('anim-list');
+  const item = document.createElement('div');
+  item.className = 'anim-item';
+  item.dataset.id = anim.id;
+  item.innerHTML = `
+    <div class="anim-dot"></div>
+    <div class="anim-item-name">${escHtml(anim.name)}</div>
+    <span class="anim-item-info">${anim.duration.toFixed(2)}s</span>
+    <button class="anim-play-btn" onclick="playAnimation('${anim.id}', event)" title="Preview">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
+    </button>
+    <button class="anim-del-btn" onclick="removeAnimation('${anim.id}', event)" title="Remove">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  `;
+  item.addEventListener('click', e => {
+    if (!e.target.closest('button')) playAnimation(anim.id, e);
+  });
+  list.appendChild(item);
+}
+
+function removeAnimation(id, e) {
+  e.stopPropagation();
+  const idx = animations.findIndex(a => a.id === id);
+  if (idx === -1) return;
+
+  // Stop if currently playing this one
+  if (currentAction && animations[idx].clip === currentAction._clip) {
+    stopPlayback();
+    setNowPlaying(null);
+  }
+
+  animations.splice(idx, 1);
+  const el = document.querySelector(`.anim-item[data-id="${id}"]`);
+  if (el) el.remove();
+  updateAnimCount();
+  updateStatusAnim();
+  updateExportBtn();
+
+  if (animations.length === 0) {
+    const empty = document.getElementById('anim-empty');
+    if (empty) empty.style.display = 'block';
+  }
+}
+
+function playAnimation(id, e) {
+  if (e) e.stopPropagation();
+  if (!baseLoaded) { showToast('Load a character first', 'error'); return; }
+
+  const anim = animations.find(a => a.id === id);
+  if (!anim) return;
+
+  // Highlight
+  document.querySelectorAll('.anim-item').forEach(el => el.classList.remove('active'));
+  const el = document.querySelector(`.anim-item[data-id="${id}"]`);
+  if (el) el.classList.add('active');
+
+  // Play
+  if (currentAction) currentAction.stop();
+  currentAction = mixer.clipAction(anim.clip);
+  currentAction.reset().play();
+  isPlaying = true;
+
+  setNowPlaying(anim.name);
+  updatePlayPauseBtn();
+  document.getElementById('play-pause-btn').disabled = false;
+
+  const slider = document.getElementById('timeline-slider');
+  slider.max = 100;
+  slider.value = 0;
+}
+
+function togglePlayback() {
+  if (!currentAction) {
+    if (animations.length > 0) playAnimation(animations[0].id, null);
+    return;
+  }
+  isPlaying = !isPlaying;
+  if (isPlaying) {
+    currentAction.paused = false;
+  } else {
+    currentAction.paused = true;
+  }
+  updatePlayPauseBtn();
+}
+
+function stopPlayback() {
+  if (currentAction) {
+    currentAction.stop();
+    currentAction = null;
+  }
+  isPlaying = false;
+  updatePlayPauseBtn();
+  document.getElementById('timeline-slider').value = 0;
+  document.getElementById('time-display').textContent = '0.00 / 0.00s';
+}
+
+function seekTo(val) {
+  if (!currentAction) return;
+  const t = (val / 100) * currentAction._clip.duration;
+  currentAction.time = t;
+  if (!isPlaying) mixer.update(0);
+}
+
+function setSpeed(v) {
+  if (currentAction) currentAction.timeScale = parseFloat(v);
+}
+
+function updatePlayPauseBtn() {
+  const pi = document.getElementById('play-icon');
+  const pau = document.getElementById('pause-icon');
+  if (isPlaying) { pi.style.display = 'none'; pau.style.display = 'block'; }
+  else { pi.style.display = 'block'; pau.style.display = 'none'; }
+}
+
+function updateTimeDisplay() {
+  if (!currentAction || !currentAction._clip) return;
+  const dur = currentAction._clip.duration;
+  const t = currentAction.time % dur;
+  document.getElementById('time-display').textContent = t.toFixed(2) + ' / ' + dur.toFixed(2) + 's';
+  document.getElementById('timeline-slider').value = (t / dur) * 100;
+}
+
+function setNowPlaying(name) {
+  document.getElementById('now-playing-name').textContent = name || '—';
+}
+
+// ─── Shading ──────────────────────────────────────────────────────────────────
+function setShading(mode) {
+  wireframeMode = mode === 'wireframe';
+  if (currentModel) {
+    currentModel.traverse(c => {
+      if (c.isMesh && c.material) {
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        mats.forEach(m => { m.wireframe = wireframeMode; });
+      }
+    });
+  }
+  document.getElementById('btn-solid').classList.toggle('active', !wireframeMode);
+  document.getElementById('btn-wire').classList.toggle('active', wireframeMode);
+}
+
+function resetCamera() {
+  camera.position.set(0, 1.5, 3);
+  controls.target.set(0, 1, 0);
+  controls.update();
+}
+
+// ─── Export ───────────────────────────────────────────────────────────────────
+function exportGLB() {
+  if (!baseLoaded || animations.length === 0) return;
+
+  showLoading('Exporting combined GLB...');
+  const exporter = new THREE.GLTFExporter();
+
+  // Attach all clips to the model temporarily for export
+  const clips = animations.map(a => a.clip);
+
+  exporter.parse(currentModel, result => {
+    hideLoading();
+    let blob;
+    if (result instanceof ArrayBuffer) {
+      blob = new Blob([result], {type: 'application/octet-stream'});
+    } else {
+      blob = new Blob([JSON.stringify(result)], {type: 'application/json'});
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'combined_character.glb';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported combined_character.glb', 'success');
+  }, { binary: true, animations: clips }, err => {
+    hideLoading();
+    showToast('Export failed: ' + (err?.message || 'Unknown error'), 'error');
+  });
+}
+
+// ─── Drag & Drop ──────────────────────────────────────────────────────────────
+function handleDragOver(e, id) {
+  e.preventDefault();
+  document.getElementById(id).classList.add('dragover');
+}
+function handleDragLeave(e, id) {
+  document.getElementById(id).classList.remove('dragover');
+}
+function handleDrop(e, type) {
+  e.preventDefault();
+  document.getElementById('base-drop').classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  if (type === 'base') loadBaseFile(file);
+}
+
+// ─── UI helpers ──────────────────────────────────────────────────────────────
+function updateAnimCount() {
+  document.getElementById('anim-count').textContent = animations.length;
+}
+function updateStatusAnim() {
+  const d = document.getElementById('status-anim-dot');
+  const t = document.getElementById('status-anim');
+  if (animations.length === 0) { d.className = 'status-dot'; t.textContent = 'No animations'; }
+  else { d.className = 'status-dot ok'; t.textContent = animations.length + ' animation' + (animations.length>1?'s':'') + ' loaded'; }
+}
+function updateExportBtn() {
+  document.getElementById('export-btn').disabled = !(baseLoaded && animations.length > 0);
+}
+function showLoading(msg) {
+  document.getElementById('loading-text').textContent = msg || 'Loading...';
+  document.getElementById('loading-overlay').classList.add('show');
+}
+function hideLoading() {
+  document.getElementById('loading-overlay').classList.remove('show');
+}
+
+let toastTimer = null;
+function showToast(msg, type='info') {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  t.className = 'toast ' + type + ' show';
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(1) + ' MB';
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+initThree();
+</script>
+</body>
+</html>

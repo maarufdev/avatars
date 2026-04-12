@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GLB Combiner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Three.js and necessary loaders/exporters -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.0/umd/index.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #111827; color: white; }
+        #canvas-container { width: 100%; height: 100%; }
+        /* Custom Scrollbar for sidebar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #4B5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6B7280; }
+        
+        .toast {
+            transition: opacity 0.3s, transform 0.3s;
+            transform: translateY(20px);
+            opacity: 0;
+        }
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="flex h-screen font-sans antialiased text-gray-200">
+
+    <!-- Sidebar UI -->
+    <aside class="w-80 bg-gray-900 border-r border-gray-700 flex flex-col shadow-2xl z-10 flex-shrink-0">
+        <div class="p-5 border-b border-gray-800 bg-gray-950">
+            <h1 class="text-xl font-bold text-blue-400 flex items-center gap-2">
+                <i class="fa-solid fa-cubes"></i> GLB Combiner
+            </h1>
+            <p class="text-xs text-gray-500 mt-1">Merge Character & Animations</p>
+        </div>
+
+        <div class="p-5 flex-1 overflow-y-auto space-y-6">
+            
+            <!-- Step 1: Character Upload -->
+            <div>
+                <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">1. Base Character</h2>
+                <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-gray-700 border-dashed rounded-lg cursor-pointer bg-gray-800 hover:bg-gray-700 hover:border-blue-500 transition">
+                    <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                        <i class="fa-solid fa-user-astronaut text-xl mb-2 text-gray-400"></i>
+                        <p class="text-xs text-gray-400"><span class="font-semibold text-white">Click to upload</span> .glb or .fbx</p>
+                    </div>
+                    <input id="char-upload" type="file" accept=".glb,.fbx" class="hidden" />
+                </label>
+                <div id="char-status" class="mt-2 text-xs text-green-400 hidden flex items-center gap-1">
+                    <i class="fa-solid fa-circle-check"></i> Character Loaded
+                </div>
+            </div>
+
+            <!-- Step 2: Animations Upload -->
+            <div id="animations-section" class="opacity-50 pointer-events-none transition-opacity duration-300">
+                <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3 flex items-center justify-between">
+                    2. Animations
+                    <span class="text-[10px] bg-gray-800 px-2 py-1 rounded text-gray-500 font-normal">Must match skeleton</span>
+                </h2>
+                <label class="flex flex-col items-center justify-center w-full h-20 border-2 border-gray-700 border-dashed rounded-lg cursor-pointer bg-gray-800 hover:bg-gray-700 hover:border-blue-500 transition mb-4">
+                    <div class="flex flex-col items-center justify-center pt-2 pb-2">
+                        <i class="fa-solid fa-person-running text-lg mb-1 text-gray-400"></i>
+                        <p class="text-xs text-gray-400">Upload Animation .glb or .fbx</p>
+                    </div>
+                    <input id="anim-upload" type="file" accept=".glb,.fbx" multiple class="hidden" />
+                </label>
+
+                <!-- Animation List -->
+                <div class="space-y-2" id="animation-list">
+                    <!-- Dynamic Items inject here -->
+                    <p class="text-xs text-gray-600 text-center italic" id="empty-anims">No animations loaded yet.</p>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Step 3: Export -->
+        <div class="p-5 border-t border-gray-800 bg-gray-950">
+            <div class="flex gap-2 flex-col">
+                <button id="download-btn" disabled class="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 shadow-lg disabled:shadow-none disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-download"></i> Export Combined GLB
+                </button>
+                <button id="download-base-btn" disabled class="w-full bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:text-gray-600 text-white font-semibold py-2 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 text-sm">
+                    <i class="fa-solid fa-cube"></i> Export Base Only
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 3D Canvas Area -->
+    <main class="flex-1 relative bg-gradient-to-b from-gray-800 to-gray-950">
+        <div id="canvas-container" class="absolute inset-0 cursor-move"></div>
+        
+        <!-- Viewport Help Text -->
+        <div class="absolute bottom-6 left-6 pointer-events-none">
+            <div class="bg-gray-900/60 backdrop-blur px-4 py-2 rounded-lg border border-gray-700/50 text-xs text-gray-400">
+                <p><i class="fa-solid fa-computer-mouse mr-1"></i> Left Click: Rotate | Right Click: Pan | Scroll: Zoom</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2"></div>
+
+    <script>
+        // --- Core Application State ---
+        let scene, camera, renderer, controls, mixer, clock;
+        let mainModel = null;
+        let animationsList = []; // format: { id: string, name: string, clip: THREE.AnimationClip }
+        let currentAction = null;
+
+        // --- Initialize Three.js ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a2332);
+            
+            // Camera with wider near/far clipping planes
+            camera = new THREE.PerspectiveCamera(
+                75,
+                container.clientWidth / container.clientHeight,
+                0.1,
+                1000
+            );
+            camera.position.set(0, 0, 5);
+
+            // Lighting - increased brightness
+            const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
+            directionalLight.position.set(10, 20, 10);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            const backLight = new THREE.DirectionalLight(0x8080ff, 0.8);
+            backLight.position.set(-10, 10, -10);
+            scene.add(backLight);
+
+            // Renderer with better settings
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.shadowMap.enabled = true;
+            renderer.setClearColor(0x1a2332);
+            container.appendChild(renderer.domElement);
+
+            // Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.autoRotate = false;
+
+            // Clock for animation
+            clock = new THREE.Clock();
+
+            // Grid Helper
+            const gridHelper = new THREE.GridHelper(50, 50, 0x444444, 0x222222);
+            scene.add(gridHelper);
+
+            // Resize listener
+            window.addEventListener('resize', onWindowResize, false);
+
+            // Start animation loop
+            animate();
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls) controls.update();
+            const delta = clock.getDelta();
+            if (mixer) mixer.update(delta);
+            renderer.render(scene, camera);
+        }
+
+        // --- Toast Notification System ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colorClass = type === 'error' ? 'bg-red-500' : 'bg-green-500';
+            const iconClass = type === 'error' ? 'fa-circle-xmark' : 'fa-check-circle';
+
+            toast.className = `toast flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium ${colorClass}`;
+            toast.innerHTML = `<i class="fa-solid ${iconClass}"></i> ${message}`;
+            
+            container.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('show'), 10);
+
+            // Remove after 3 seconds
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300); // Wait for transition
+            }, 3000);
+        }
+
+        // --- File Upload Handlers ---
+        
+        // Helper function to load files (GLB or FBX)
+        function loadModelFile(file, onSuccess, onError) {
+            const url = URL.createObjectURL(file);
+            const fileName = file.name.toLowerCase();
+            
+            if (fileName.endsWith('.fbx')) {
+                // Load FBX
+                const fbxLoader = new THREE.FBXLoader();
+                fbxLoader.load(url, onSuccess, undefined, (error) => {
+                    console.error("FBX Load Error:", error);
+                    onError(error);
+                });
+            } else if (fileName.endsWith('.glb') || fileName.endsWith('.gltf')) {
+                // Load GLB/GLTF
+                const gltfLoader = new THREE.GLTFLoader();
+                gltfLoader.load(url, onSuccess, undefined, (error) => {
+                    console.error("GLTF Load Error:", error);
+                    onError(error);
+                });
+            } else {
+                onError(new Error("Unsupported file format. Use .glb or .fbx"));
+            }
+            
+            return url;
+        }
+
+        // Auto-fit camera to model
+        function fitCameraToModel(model) {
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+
+            console.log("Bounding box center:", center, "size:", size);
+
+            // Set camera to look at center
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const fov = camera.fov * (Math.PI / 180);
+            const cameraZ = maxDim / 2 / Math.tan(fov / 2) * 2;
+
+            camera.position.set(center.x, center.y, center.z + cameraZ);
+            camera.lookAt(center);
+            controls.target.set(center.x, center.y, center.z);
+            controls.update();
+
+            console.log("Camera positioned at:", camera.position);
+        }
+        
+        // 1. Upload Character
+        document.getElementById('char-upload').addEventListener('change', function(e) {
+            const files = e.target.files;
+            if (!files || files.length === 0) return;
+
+            const file = files[0];
+            const isGLB = file.name.toLowerCase().endsWith('.glb') || file.name.toLowerCase().endsWith('.gltf');
+            const isFBX = file.name.toLowerCase().endsWith('.fbx');
+
+            if (!isGLB && !isFBX) {
+                showToast("Please upload a .glb or .fbx file", "error");
+                return;
+            }
+
+            showToast(`Loading character (${isFBX ? 'FBX' : 'GLB'})...`, "success");
+
+            const url = loadModelFile(file, function(loaded) {
+                // Clear existing model if any
+                if (mainModel) {
+                    scene.remove(mainModel);
+                    if (mixer) mixer.stopAllAction();
+                    mixer = null;
+                }
+
+                // Handle both GLB (returns gltf with .scene) and FBX (returns Object3D directly)
+                mainModel = loaded.scene || loaded;
+                
+                console.log("Model loaded:", mainModel);
+                console.log("Model children:", mainModel.children.length);
+                mainModel.traverse((node) => {
+                    if (node.isMesh) {
+                        console.log("Mesh found:", node.name);
+                        node.castShadow = true;
+                        node.receiveShadow = true;
+                    }
+                });
+                
+                // Add to scene
+                scene.add(mainModel);
+                
+                // Setup Animation Mixer for the new character
+                mixer = new THREE.AnimationMixer(mainModel);
+
+                // Reset animations list
+                animationsList = [];
+                
+                // If the base character already has animations, import them too
+                const animations = loaded.animations || (loaded.scene ? loaded.animations : []);
+                if (animations && animations.length > 0) {
+                    animations.forEach((clip, index) => {
+                        const animName = clip.name || `Base_Anim_${index + 1}`;
+                        animationsList.push({
+                            id: generateId(),
+                            name: animName,
+                            clip: clip
+                        });
+                    });
+                }
+
+                // Update UI state
+                document.getElementById('char-status').classList.remove('hidden');
+                document.getElementById('animations-section').classList.remove('opacity-50', 'pointer-events-none');
+                document.getElementById('download-btn').disabled = false;
+                document.getElementById('download-base-btn').disabled = false;
+                
+                renderAnimationsList();
+                showToast("Character loaded successfully!");
+                
+                // Auto-fit camera to the loaded model
+                fitCameraToModel(mainModel);
+                
+                // Force renderer to update
+                renderer.render(scene, camera);
+
+                // Clean up memory
+                URL.revokeObjectURL(url);
+            }, function(error) {
+                console.error(error);
+                showToast("Failed to load character.", "error");
+                URL.revokeObjectURL(url);
+            });
+            
+            // Reset input so same file can be uploaded again if needed
+            e.target.value = '';
+        });
+
+        // 2. Upload Animations
+        document.getElementById('anim-upload').addEventListener('change', function(e) {
+            const files = e.target.files;
+            if (!files || files.length === 0) return;
+
+            if (!mainModel) {
+                showToast("Please upload a character first.", "error");
+                return;
+            }
+
+            let processedCount = 0;
+            let successCount = 0;
+            let errorCount = 0;
+
+            Array.from(files).forEach(file => {
+                const fileName = file.name.toLowerCase();
+                const isGLB = fileName.endsWith('.glb') || fileName.endsWith('.gltf');
+                const isFBX = fileName.endsWith('.fbx');
+
+                if (!isGLB && !isFBX) {
+                    showToast(`Skipped ${file.name} (only .glb or .fbx supported)`, "error");
+                    processedCount++;
+                    checkComplete();
+                    return;
+                }
+
+                loadModelFile(file, function(loaded) {
+                    processedCount++;
+                    successCount++;
+                    
+                    // Get animations from loaded file
+                    const animations = loaded.animations || (loaded.scene ? loaded.animations : []);
+                    
+                    if (animations && animations.length > 0) {
+                        // Extract animations
+                        animations.forEach((clip, index) => {
+                            const baseName = file.name.replace(/\.[^/.]+$/, "");
+                            const animName = animations.length > 1 ? `${baseName}_${index + 1}` : baseName;
+                            
+                            animationsList.push({
+                                id: generateId(),
+                                name: animName,
+                                clip: clip
+                            });
+                        });
+                        console.log(`Added ${animations.length} animations from ${file.name}`);
+                    } else {
+                        errorCount++;
+                        showToast(`No animations found in ${file.name}`, "error");
+                    }
+
+                    // Update UI
+                    renderAnimationsList();
+                    checkComplete();
+
+                }, function(error) {
+                    processedCount++;
+                    errorCount++;
+                    console.error(error);
+                    showToast(`Failed to parse ${file.name}`, "error");
+                    checkComplete();
+                });
+            });
+
+            function checkComplete() {
+                if (processedCount === files.length) {
+                    if (successCount > 0) {
+                        showToast(`Successfully loaded ${successCount} animation file(s)`);
+                    }
+                }
+            }
+
+            // Reset input
+            e.target.value = '';
+        });
+
+
+        // --- UI rendering and Animation Logic ---
+
+        function generateId() {
+            return Math.random().toString(36).substr(2, 9);
+        }
+
+        function renderAnimationsList() {
+            const listEl = document.getElementById('animation-list');
+            const emptyEl = document.getElementById('empty-anims');
+            
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            if (animationsList.length === 0) {
+                if (emptyEl) {
+                    emptyEl.style.display = 'block';
+                    listEl.appendChild(emptyEl);
+                }
+                return;
+            }
+
+            animationsList.forEach((animData) => {
+                const item = document.createElement('div');
+                item.className = "flex items-center gap-2 bg-gray-800 p-2 rounded border border-gray-700 group hover:border-gray-500 transition-colors";
+                
+                // Play Button
+                const playBtn = document.createElement('button');
+                playBtn.className = "text-gray-400 hover:text-green-400 focus:outline-none transition-colors px-1";
+                playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                playBtn.onclick = () => playAnimation(animData.id);
+                
+                // Name Input
+                const nameInput = document.createElement('input');
+                nameInput.type = "text";
+                nameInput.value = animData.name;
+                nameInput.className = "flex-1 bg-transparent border-b border-transparent hover:border-gray-600 focus:border-blue-500 focus:outline-none text-sm text-gray-200 px-1 py-0.5 transition-colors";
+                nameInput.onchange = (e) => renameAnimation(animData.id, e.target.value);
+                
+                // Delete Button
+                const delBtn = document.createElement('button');
+                delBtn.className = "text-gray-500 hover:text-red-400 focus:outline-none transition-colors px-1 opacity-0 group-hover:opacity-100";
+                delBtn.innerHTML = '<i class="fa-solid fa-trash"></i>';
+                delBtn.onclick = () => deleteAnimation(animData.id);
+
+                item.appendChild(playBtn);
+                item.appendChild(nameInput);
+                item.appendChild(delBtn);
+
+                listEl.appendChild(item);
+            });
+        }
+
+        function playAnimation(id) {
+            const animData = animationsList.find(a => a.id === id);
+            if (!animData || !mixer) return;
+
+            // Fade out current action if exists
+            if (currentAction) {
+                currentAction.fadeOut(0.3);
+            }
+
+            const clip = animData.clip;
+            currentAction = mixer.clipAction(clip);
+            currentAction.reset();
+            currentAction.fadeIn(0.3);
+            currentAction.play();
+            
+            showToast(`Playing: ${animData.name}`, 'info');
+        }
+
+        function renameAnimation(id, newName) {
+            const animData = animationsList.find(a => a.id === id);
+            if (animData) {
+                animData.name = newName.trim() || 'Unnamed';
+            }
+        }
+
+        function deleteAnimation(id) {
+            const index = animationsList.findIndex(a => a.id === id);
+            if (index > -1) {
+                const animData = animationsList[index];
+                
+                // Stop it if it's currently playing
+                if (currentAction && currentAction.getClip() === animData.clip) {
+                    currentAction.stop();
+                    currentAction = null;
+                }
+                
+                animationsList.splice(index, 1);
+                renderAnimationsList();
+                showToast("Animation removed", "info");
+            }
+        }
+
+
+        // --- GLTF Export Logic ---
+        document.getElementById('download-btn').addEventListener('click', () => {
+            if (!mainModel) {
+                showToast("No character loaded to export.", "error");
+                return;
+            }
+
+            showToast("Exporting character with animations...", "info");
+
+            // Clone the model to avoid modifying the original
+            const modelToExport = mainModel.clone();
+
+            const exporter = new THREE.GLTFExporter();
+
+            // Prepare clips for export with updated names
+            const exportClips = animationsList.map(a => {
+                const clipClone = a.clip.clone();
+                clipClone.name = a.name;
+                return clipClone;
+            });
+
+            console.log("Exporting with:", exportClips.length, "animations");
+
+            // Exporter Options
+            const options = {
+                binary: true,
+                animations: exportClips,
+                maxTextureSize: 4096,
+                onlyVisible: false
+            };
+
+            try {
+                exporter.parse(
+                    modelToExport,
+                    function (result) {
+                        console.log("Export completed, size:", result.byteLength || result.length, "bytes");
+                        
+                        if (!result || result.byteLength < 100) {
+                            console.error("Export result too small:", result.byteLength);
+                            showToast("Export failed: Result too small", "error");
+                            return;
+                        }
+
+                        saveArrayBuffer(result, 'combined_character.glb');
+                        showToast("GLB exported successfully! Check your Downloads folder.", "success");
+                    },
+                    function (error) {
+                        console.error("Export error callback:", error);
+                        showToast("Export error: " + (error?.message || JSON.stringify(error)), "error");
+                    },
+                    options
+                );
+            } catch (err) {
+                console.error("Export exception:", err);
+                showToast("Export failed: " + err.message, "error");
+            }
+        });
+
+        // Export base character only (for testing)
+        document.getElementById('download-base-btn').addEventListener('click', () => {
+            if (!mainModel) {
+                showToast("No character loaded to export.", "error");
+                return;
+            }
+
+            showToast("Exporting base character...", "info");
+
+            const modelToExport = mainModel.clone();
+            const exporter = new THREE.GLTFExporter();
+
+            const options = {
+                binary: true,
+                animations: [],
+                maxTextureSize: 4096,
+                onlyVisible: false
+            };
+
+            console.log("Exporting base model only");
+
+            try {
+                exporter.parse(
+                    modelToExport,
+                    function (result) {
+                        console.log("Base export completed, size:", result.byteLength || result.length, "bytes");
+                        
+                        if (!result || result.byteLength < 100) {
+                            console.error("Base export result too small:", result.byteLength);
+                            showToast("Base export failed: Result too small", "error");
+                            return;
+                        }
+
+                        saveArrayBuffer(result, 'base_character.glb');
+                        showToast("Base character exported! (base_character.glb)", "success");
+                    },
+                    function (error) {
+                        console.error("Base export error:", error);
+                        showToast("Base export error: " + (error?.message || JSON.stringify(error)), "error");
+                    },
+                    options
+                );
+            } catch (err) {
+                console.error("Base export exception:", err);
+                showToast("Base export failed: " + err.message, "error");
+            }
+        });
+
+        function saveArrayBuffer(buffer, filename) {
+            const blob = new Blob([buffer], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.style.display = 'none';
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        // Initialize App on load
+        window.onload = init;
+
+    </script>
+</body>
+</html>
